@@ -5,7 +5,10 @@
   var ATTRIBUTION_KEY = "vf_attribution";
   var CONSENT_VERSION = 1;
   var GA_ID = "G-PXV8NTKC6D";
-  var CONSENT_SCRIPT = "/assets/js/consent.js?v=3";
+  var CONSENT_SCRIPT = "/assets/js/consent.js?v=4";
+  // Escolha partilhada com agendamento.verafernandes.com (cookie no domínio de topo):
+  // quem aceitou aqui não volta a ver o aviso no agendamento, e vice-versa.
+  var SHARED_COOKIE = "vf_consent";
 
   window.dataLayer = window.dataLayer || [];
   function gtag() {
@@ -134,7 +137,34 @@
     }
   }
 
+  function sharedCookieDomain() {
+    var host = window.location.hostname;
+    if (/^[0-9.]+$/.test(host) || host.indexOf(".") === -1) {
+      return "";
+    }
+    return "." + host.split(".").slice(-2).join(".");
+  }
+
+  function readSharedCookie() {
+    var match = document.cookie.match(/(?:^|;\s*)vf_consent=(granted|denied)(?:;|$)/);
+    return match ? match[1] : "";
+  }
+
+  function writeSharedCookie(analytics) {
+    var domain = sharedCookieDomain();
+    document.cookie =
+      SHARED_COOKIE + "=" + (analytics ? "granted" : "denied") +
+      "; path=/; max-age=31536000; SameSite=Lax" +
+      (window.location.protocol === "https:" ? "; Secure" : "") +
+      (domain ? "; domain=" + domain : "");
+  }
+
   function readConsent() {
+    // O cookie partilhado ganha: pode ter sido mudado no agendamento.
+    var shared = readSharedCookie();
+    if (shared) {
+      return { v: CONSENT_VERSION, analytics: shared === "granted" };
+    }
     try {
       var raw = readStoredRaw();
       if (!raw && window._vfConsentMem) {
@@ -160,6 +190,7 @@
       ts: new Date().toISOString(),
     };
     var json = JSON.stringify(data);
+    writeSharedCookie(analytics);
     try {
       localStorage.setItem(STORAGE_KEY, json);
     } catch (error) {
@@ -358,6 +389,10 @@
     bindOpenLinks();
 
     var stored = readConsent();
+    if (stored && !readSharedCookie()) {
+      // Escolha antiga só no localStorage: passa-a para o cookie partilhado.
+      writeSharedCookie(stored.analytics);
+    }
     if (stored) {
       if (stored.analytics) {
         loadGA();
